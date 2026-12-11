@@ -361,14 +361,4 @@ Each `src/` file runs by itself with `python -m src.<name>`.
 
 ---
 
-## Team
 
-**Team 01 · Zero Hallucination** · Track: AI Engineer
-
-| # | Member | Roll no. | Built |
-|---|---|---|---|
-| 1 | Ankur Kumar Singh | B230820CE | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
-| 2 | Shubham Kumar | B231248ME | **TODO** |
-| 3 | Nitin Kumar | B231143CE | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests, README, connecting the screen to the backend |
-| 4 | Harsh Raj | B230336CE | **TODO** |
-| 5 | Deepak Yadav | B230655CE | Streamlit screen: ticket form, result view, feedback buttons, MTTR page, sample answers |
