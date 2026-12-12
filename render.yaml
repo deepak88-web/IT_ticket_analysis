@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: it-ticket-analysis-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn src.api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_DATA_DIR
+        value: /var/data
+      - key: FRONTEND_ORIGINS
+        fromService:
+          type: web
+          name: it-ticket-analysis-ui
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: it-ticket-analysis-ui
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: it-ticket-analysis-api
+          envVarKey: RENDER_EXTERNAL_URL

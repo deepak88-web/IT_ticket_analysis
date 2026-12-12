@@ -1,5 +1,8 @@
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
 export async function request(path, options = {}) {
-  const response = await fetch(`/api${path}`, {
+  const url = API_BASE_URL ? `${API_BASE_URL}${path}` : `/api${path}`;
+  const response = await fetch(url, {
     ...options,
     headers: { "Content-Type": "application/json", ...options.headers },
   });
@@ -14,5 +17,9 @@ export async function request(path, options = {}) {
 export const getFilters = () => request("/filters");
 export const getHealth = () => request("/health");
 export const getMttr = () => request("/mttr");
-export const analyzeTicket = (ticket) => request("/analyze", { method: "POST", body: JSON.stringify(ticket) });
+export const analyzeTicket = (ticket, apiKey) => request("/analyze", {
+  method: "POST",
+  headers: { "X-OpenAI-API-Key": apiKey },
+  body: JSON.stringify(ticket),
+});
 export const sendFeedback = (feedback) => request("/feedback", { method: "POST", body: JSON.stringify(feedback) });

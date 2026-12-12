@@ -39,7 +39,7 @@ npm install
 npm run dev
 ```
 
-- **Live analysis** (when `OPENAI_API_KEY` is set): the React app calls the FastAPI service, the result is saved, and feedback buttons write to the audit record.
+- **Live analysis**: enter your OpenAI API key in the form. The React app sends it with that request; the app does not save it. OpenAI bills the key owner.
 - **Demo mode** (always available, no key needed): shows one of four sample answers (answered, multiple paths, needs clarification, needs human review).
 - **MTTR Report** page: manual vs assisted hours from `mttr_report()`.
 - Submitting a ticket opens its analysis result on a separate page; use **Analyze another ticket** to return to the form.
@@ -139,7 +139,7 @@ flowchart TD
 
 ## Setup and run
 
-**Needs:** Python 3.11 or newer (tested on 3.13), and an OpenAI API key for anything that calls the model.
+**Needs:** Python 3.11 or newer (tested on 3.13) and Node.js for the React frontend. Demo mode runs without an OpenAI key. Live analyses ask for a key in the form; CLI commands use `OPENAI_API_KEY` from `.env`.
 
 ```powershell
 git clone https://github.com/deepak88-web/IT_ticket_analysis.git
@@ -152,7 +152,7 @@ Copy-Item .env.example .env
 
 On macOS/Linux use `python3 -m venv .venv`, `source .venv/bin/activate` and `cp .env.example .env`.
 
-Then open `.env` and set the one variable it holds (never commit this file; it is git-ignored):
+For the React app's live mode, enter your OpenAI API key in the ticket form. The key is sent in a request header and is not saved by this app. OpenAI bills usage to the key owner. For Python CLI commands, set the key in `.env` (never commit this file; it is git-ignored):
 
 ```dotenv
 OPENAI_API_KEY=
@@ -160,7 +160,7 @@ OPENAI_API_KEY=
 
 ### Runs without a key (about 2 minutes)
 
-Start the backend in one terminal and the frontend in another. Demo mode works without an OpenAI key; live analysis requires `OPENAI_API_KEY` in `.env`.
+Start the backend in one terminal and the frontend in another. Demo mode works without an OpenAI key; live analysis requires the key entered in the form. If the server needs to generate the historical-ticket embedding cache, that first live run sends those masked ticket texts to OpenAI and may incur additional usage charges.
 
 | Command | What you see |
 |---|---|
@@ -192,12 +192,20 @@ Start the backend in one terminal and the frontend in another. Demo mode works w
 |---|---|---|
 | GET | `/health` | Service status |
 | GET | `/filters` | Allowed values for the ticket search filters |
-| POST | `/analyze` | Labels, similar tickets, outcome and recommendation for one ticket |
+| POST | `/analyze` | Labels, similar tickets, outcome and recommendation for one ticket; requires `X-OpenAI-API-Key` header |
 | POST | `/feedback` | Saves a verdict: `useful`, `incorrect` or `unresolved` |
 | GET | `/analysis/{id}` | The full audit record of one analysis |
 | GET | `/mttr` | The MTTR report |
 
-Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to try them. The React screen calls these endpoints through Vite's `/api` proxy.
+Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to try them. Locally, the React screen uses Vite's `/api` proxy; on Render it uses the API URL provided by the Blueprint. A deployed frontend must use HTTPS to protect the API key in transit.
+
+## Deploy to Render
+
+The repository includes a `render.yaml` Blueprint for two services: a React static site and a FastAPI web service. In Render, create a new Blueprint and connect this GitHub repository. The Blueprint builds the frontend, starts the API on Render's assigned port, wires the API URL into the frontend build, and limits browser CORS access to the deployed frontend URL.
+
+The API service uses Render's free plan and writes its SQLite database and embedding cache under `/var/data`. The free service does not have a persistent disk, so those files can be lost when the service restarts or redeploys. To retain audit history and cached embeddings, attach a persistent disk mounted at `/var/data` to a paid web service. Render documents that persistent disks require a paid service: https://render.com/docs/disks.
+
+No OpenAI key is stored in Render. Users enter their own key for live analyses; OpenAI bills the key owner. If the embedding cache is empty, the first live analysis can use that key to embed the historical tickets.
 
 ---
 

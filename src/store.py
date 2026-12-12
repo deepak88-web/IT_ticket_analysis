@@ -5,6 +5,7 @@ Run from the project root to try it:  python -m src.store
 """
 import json
 import logging
+import os
 import re
 import sqlite3
 from collections import defaultdict
@@ -14,7 +15,9 @@ from pathlib import Path
 
 from src.data import load_tickets
 
-DB_FILE = Path(__file__).resolve().parent.parent / "data" / "assistant.db"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(os.environ.get("APP_DATA_DIR", DEFAULT_DATA_DIR))
+DB_FILE = DATA_DIR / "assistant.db"
 VERDICTS = ["useful", "incorrect", "unresolved"]
 OUTCOMES = ["answered", "multiple_paths", "needs_clarification", "needs_human_review"]
 TICKET_ID_PATTERN = re.compile(r"^INC\d+$")
