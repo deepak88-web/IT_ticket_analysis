@@ -96,10 +96,10 @@ flowchart TD
 | FR-02 | Find similar past tickets and rank them | `search()` in [src/search.py](src/search.py), `rerank()` in [src/reranker.py](src/reranker.py) |
 | FR-03, FR-04 | Recommend resolution steps with cited evidence; one path or up to three | `recommend()` and `checked_evidence()` in [src/recommender.py](src/recommender.py) |
 | FR-05 | Refuse to guess: ask a question or escalate when evidence is weak | `gate()` in [src/gate.py](src/gate.py); pipeline downgrade to `needs_human_review` in [src/pipeline.py](src/pipeline.py) |
-| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py); buttons in [ui/components/feedback.py](ui/components/feedback.py) |
+| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py); controls in [frontend/src/App.jsx](frontend/src/App.jsx) |
 | FR-07 | Filters (application, category, subcategory, status, assignment group, environment, date range) | `passes_filters()` in [src/search.py](src/search.py) |
 | FR-08 | Audit record of input, labels, evidence, recommendation, decision | `save_analysis()` and `get_analysis()` in [src/store.py](src/store.py) |
-| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py); page [ui/pages/2_MTTR_Report.py](ui/pages/2_MTTR_Report.py) |
+| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py); page in [frontend/src/App.jsx](frontend/src/App.jsx) |
 
 ---
 
@@ -203,7 +203,7 @@ Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to t
 
 The repository includes a `render.yaml` Blueprint for two services: a React static site and a FastAPI web service. In Render, create a new Blueprint and connect this GitHub repository. The Blueprint builds the frontend, starts the API on Render's assigned port, wires the API URL into the frontend build, and limits browser CORS access to the deployed frontend URL.
 
-The API service uses Render's free plan and writes its SQLite database and embedding cache under `/var/data`. The free service does not have a persistent disk, so those files can be lost when the service restarts or redeploys. To retain audit history and cached embeddings, attach a persistent disk mounted at `/var/data` to a paid web service. Render documents that persistent disks require a paid service: https://render.com/docs/disks.
+The API service uses Render's free plan and writes its SQLite database and embedding cache under `/var/data`. Free services lose local files when they restart, redeploy, or spin down after 15 minutes idle; a missing embedding cache can therefore be rebuilt and charged to the key owner again. To retain audit history and cached embeddings, attach a persistent disk mounted at `/var/data` to a paid web service. Render documents that persistent disks require a paid service: https://render.com/docs/disks.
 
 No OpenAI key is stored in Render. Users enter their own key for live analyses; OpenAI bills the key owner. If the embedding cache is empty, the first live analysis can use that key to embed the historical tickets.
 
@@ -305,7 +305,7 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 - **It says no when it should:** vague tickets get a clarifying question, and weak evidence gets a human hand-off with no recommendation.
 - **The analyst decides:** the assistant never changes a ticket. Feedback (useful / incorrect / unresolved) is stored per match and per recommendation.
 - **Auditable:** each analysis stores input, labels, candidates with ranks and scores, cited evidence, outcome, recommendation and timings.
-- **Secrets:** the API key lives only in the git-ignored `.env`. The vector cache and database are git-ignored too.
+- **Secrets:** live analysis sends the user's API key in a request header; the app does not save it. Python CLI commands can read `OPENAI_API_KEY` from the git-ignored `.env`. The vector cache and SQLite database are git-ignored.
 
 ---
 
@@ -321,7 +321,7 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 - **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
 - **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
-- **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a raw `KeyError: 'OPENAI_API_KEY'` (only `llm.py` gives a friendly message).
+- **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a `RuntimeError` explaining that `OPENAI_API_KEY` is missing. `llm.py` gives the same friendly message.
 - The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
 - Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
 
@@ -359,7 +359,7 @@ HCL_Hackathon/
 │   ├── recommender.py         # cited steps, quotes verified
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
 │   ├── store.py               # SQLite audit, feedback, MTTR report
-│   └── api/main.py            # HTTP API: analyze, feedback, audit, MTTR
+│   └── api/main.py            # HTTP API: filters, analyze, feedback, audit, MTTR
 ├── frontend/
 │   ├── src/App.jsx            # React ticket analysis and MTTR screens
 │   ├── src/api.js             # API calls to FastAPI
