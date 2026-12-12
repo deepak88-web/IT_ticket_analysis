@@ -43,6 +43,10 @@ function Header({ page, navigate, service }) {
       <button className={!isMttr ? "nav-link active" : "nav-link"} onClick={() => navigate("/")}><Icon name="ticket" /> New ticket</button>
       <button className={isMttr ? "nav-link active" : "nav-link"} onClick={() => navigate("/mttr")}><Icon name="chart" /> MTTR report</button>
     </nav>
+    <div className="deployment-links">
+      <a className="deployment-link" href="https://it-ticket-analysis-ui.onrender.com" target="_blank" rel="noopener noreferrer">Live app <Icon name="arrow" className="h-3.5 w-3.5" /></a>
+      <a className="deployment-link api-docs-link" href="https://it-ticket-analysis-api.onrender.com/docs" target="_blank" rel="noopener noreferrer">API docs <Icon name="arrow" className="h-3.5 w-3.5" /></a>
+    </div>
     <div className="service-status"><span className={service === "ok" ? "status-dot" : "status-dot offline"} />{service === "ok" ? "API connected" : service === "checking" ? "Connecting" : "API offline"}</div>
   </header>;
 }
