@@ -8,6 +8,8 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from src.request_context import get_request_api_key
+
 MODEL = "gpt-4o-mini"  # the one place to change the model
 TEMPERATURE = 0  # 0 = same answer for the same prompt, best for labels
 SYSTEM_MESSAGE = "You are a helpful IT support assistant. Reply with one JSON object only."
@@ -16,9 +18,8 @@ load_dotenv()
 
 
 def get_api_key() -> str:
-    """Takes nothing; reads OPENAI_API_KEY from .env or the environment.
-    Returns the key, or raises a clear error if it is missing."""
-    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    """Returns the request-scoped key, or the configured environment key for CLI use."""
+    key = get_request_api_key() or os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("OPENAI_API_KEY is missing. Copy .env.example to .env and put your key in it.")
     return key

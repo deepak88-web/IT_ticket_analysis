@@ -59,6 +59,7 @@ function FilterSelect({ field, label, options, selected, onChange }) {
 function TicketForm({ mode, setMode, demo, setDemo, filters, onSubmit, busy, error }) {
   const [title, setTitle] = useState("VPN connection drops during calls");
   const [description, setDescription] = useState("The VPN disconnects every few minutes when I am on a video call. Other apps lose connection until I reconnect.");
+  const [apiKey, setApiKey] = useState("");
   const [chosen, setChosen] = useState({});
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -67,10 +68,12 @@ function TicketForm({ mode, setMode, demo, setDemo, filters, onSubmit, busy, err
 
   function submit(event) {
     event.preventDefault();
+    const submittedKey = apiKey.trim();
+    setApiKey("");
     onSubmit({ title: title.trim(), description: description.trim(), filters: {
       ...Object.fromEntries(Object.entries(chosen).filter(([, value]) => value).map(([key, value]) => [key, [value]])),
       ...(from ? { date_from: from } : {}), ...(to ? { date_to: to } : {}),
-    } });
+    } }, submittedKey);
   }
 
   return <section className="panel form-panel">
@@ -83,14 +86,18 @@ function TicketForm({ mode, setMode, demo, setDemo, filters, onSubmit, busy, err
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What happened? Include any error messages or steps to reproduce…" required rows={5} />
         <span className="field-hint">Avoid including passwords or sensitive personal information.</span>
       </label>
+      {mode === "live" && <label className="field-label api-key-field">OpenAI API key<span className="required">*</span>
+        <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste your OpenAI API key" autoComplete="new-password" required />
+        <span className="field-hint">Used for this analysis only and not stored by this app. OpenAI bills the key owner; the first live run may also create cached embeddings for the historical tickets.</span>
+      </label>}
       <div className="filters-toggle-row"><div><strong>Search filters</strong><span>Restrict which historical tickets are compared</span></div><button type="button" className="text-button" onClick={() => setShowFilters(!showFilters)}>{showFilters ? "Hide filters" : `Add filters${chosenCount ? ` · ${chosenCount}` : ""}`} <span>{showFilters ? "−" : "+"}</span></button></div>
       {showFilters && <div className="filter-grid">
         {FILTER_FIELDS.map(([field, label, key]) => <FilterSelect key={field} field={field} label={label} options={filters?.[key]} selected={chosen[field] || ""} onChange={(name, value) => setChosen((current) => ({ ...current, [name]: value }))} />)}
         <label className="field-label">Created from<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="field-label">Created to<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
       </div>}
-      <div className="form-footer"><button type="button" className="mode-button" onClick={() => setMode(mode === "demo" ? "live" : "demo")}><span className="mode-dot" />{mode === "demo" ? "Demo mode" : "Live analysis"}<span className="mode-switch">⇄</span></button>
-        {mode === "demo" ? <select className="demo-select" aria-label="Demo outcome" value={demo} onChange={(e) => setDemo(e.target.value)}>{DEMOS.map(([label, key]) => <option value={key} key={key}>{label}</option>)}</select> : <span className="live-note">Uses your configured OpenAI API key</span>}
+      <div className="form-footer"><button type="button" className="mode-button" onClick={() => { if (mode === "live") setApiKey(""); setMode(mode === "demo" ? "live" : "demo"); }}><span className="mode-dot" />{mode === "demo" ? "Demo mode" : "Live analysis"}<span className="mode-switch">⇄</span></button>
+        {mode === "demo" ? <select className="demo-select" aria-label="Demo outcome" value={demo} onChange={(e) => setDemo(e.target.value)}>{DEMOS.map(([label, key]) => <option value={key} key={key}>{label}</option>)}</select> : <span className="live-note">Bring your own API key</span>}
         <button className="primary-button" disabled={busy}>{busy ? <><span className="spinner"/> Analyzing…</> : <>Analyze ticket <Icon name="arrow" className="h-4 w-4" /></>}</button>
       </div>
       {error && <p role="alert" className="error-banner">{error}</p>}
@@ -157,7 +164,7 @@ function MttrPage() {
 
 export default function App() {
   const [page, setPage] = useState(window.location.pathname);
-  const [mode, setMode] = useState("demo");
+  const [mode, setMode] = useState("live");
   const [demo, setDemo] = useState("answered");
   const [filters, setFilters] = useState(null);
   const [service, setService] = useState("checking");
@@ -183,7 +190,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function runAnalysis(ticket) {
+  async function runAnalysis(ticket, apiKey) {
     setError(""); setFeedback(""); setBusy(true);
     try {
       let next;
@@ -199,13 +206,13 @@ export default function App() {
         const liveFilters = { ...ticket.filters };
         delete liveFilters.date_from; delete liveFilters.date_to;
         if (Object.keys(dateRange).length) liveFilters.created_at = dateRange;
-        next = await analyzeTicket({ ...ticket, filters: liveFilters });
+        next = await analyzeTicket({ ...ticket, filters: liveFilters }, apiKey);
         setService("ok");
       }
       setResult(next); setIsLiveResult(mode === "live");
       navigate("/analysis");
     } catch (issue) {
-      setError(mode === "live" ? `${issue.message}. Check that the API is running and OPENAI_API_KEY is configured.` : issue.message);
+      setError(mode === "live" ? `${issue.message}. Check the API server, key validity, and OpenAI account quota.` : issue.message);
     } finally { setBusy(false); }
   }
 

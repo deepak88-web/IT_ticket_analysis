@@ -11,30 +11,31 @@ import numpy as np
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from src.llm import get_api_key
+
 EMBEDDING_MODEL = "text-embedding-3-small"
 BATCH_SIZE = 200  # how many texts to send in one request
-CACHE_FILE = Path(__file__).resolve().parent.parent / "data" / "ticket_vectors.npy"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(os.environ.get("APP_DATA_DIR", DEFAULT_DATA_DIR))
+CACHE_FILE = DATA_DIR / "ticket_vectors.npy"
 FINGERPRINT_FILE = CACHE_FILE.with_suffix(".sha256")  # says which texts the cache was built from
 
 load_dotenv()
-_client = None  # created on first use
 
 
 def get_client() -> OpenAI:
-    """Returns the OpenAI client, creating it the first time it is needed."""
-    global _client
-    if _client is None:
-        _client = OpenAI(api_key=os.environ["OPENAI_API_KEY"].strip())
-    return _client
+    """Create a client for the current request so one user's key cannot leak to another."""
+    return OpenAI(api_key=get_api_key())
 
 
 def embed(texts: list[str]) -> np.ndarray:
     """Take a list of texts.
     Returns one unit-length vector per text, as an array with one row per text."""
     vectors = []
+    client = get_client()
     for start in range(0, len(texts), BATCH_SIZE):
         batch = texts[start:start + BATCH_SIZE]
-        response = get_client().embeddings.create(model=EMBEDDING_MODEL, input=batch)
+        response = client.embeddings.create(model=EMBEDDING_MODEL, input=batch)
         vectors.extend(item.embedding for item in response.data)
     array = np.array(vectors, dtype=np.float32)
     return array / np.linalg.norm(array, axis=1, keepdims=True)
@@ -55,6 +56,7 @@ def embed_tickets(texts: list[str]) -> np.ndarray:
         if FINGERPRINT_FILE.read_text(encoding="utf-8").strip() == expected:
             return np.load(CACHE_FILE)
     vectors = embed(texts)
+    CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
     np.save(CACHE_FILE, vectors)
     FINGERPRINT_FILE.write_text(expected, encoding="utf-8")
     return vectors
