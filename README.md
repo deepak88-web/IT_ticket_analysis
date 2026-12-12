@@ -201,6 +201,9 @@ Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to t
 
 The repository includes a `render.yaml` Blueprint for two services: a React static site and a FastAPI web service. In Render, create a new Blueprint and connect this GitHub repository. The Blueprint builds the frontend, starts the API on Render's assigned port, wires the API URL into the frontend build, and limits browser CORS access to the deployed frontend URL.
 
+- **Live app:** [it-ticket-analysis-ui.onrender.com](https://it-ticket-analysis-ui.onrender.com)
+- **API docs:** [it-ticket-analysis-api.onrender.com/docs](https://it-ticket-analysis-api.onrender.com/docs)
+
 The API service uses Render's free plan and writes its SQLite database and embedding cache under `/var/data`. Free services lose local files when they restart, redeploy, or spin down after 15 minutes idle; a missing embedding cache can therefore be rebuilt and charged to the key owner again. To retain audit history and cached embeddings, attach a persistent disk mounted at `/var/data` to a paid web service. Render documents that persistent disks require a paid service: https://render.com/docs/disks.
 
 No OpenAI key is stored in Render. Users enter their own key for live analyses; OpenAI bills the key owner. If the embedding cache is empty, the first live analysis can use that key to embed the historical tickets.
