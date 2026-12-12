@@ -31,15 +31,18 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 ## Demo
 
-The analyst screen is a Streamlit app:
+The analyst screen is a React + Tailwind CSS app powered by Vite:
 
 ```powershell
-streamlit run ui/app.py
+cd frontend
+npm install
+npm run dev
 ```
 
-- **Live analysis** (when `OPENAI_API_KEY` is set): the ticket goes through `analyze()`, the result is saved, and feedback buttons write to the audit record.
+- **Live analysis** (when `OPENAI_API_KEY` is set): the React app calls the FastAPI service, the result is saved, and feedback buttons write to the audit record.
 - **Demo mode** (always available, no key needed): shows one of four sample answers (answered, multiple paths, needs clarification, needs human review).
-- **MTTR Report** page (sidebar): manual vs assisted hours from `mttr_report()`.
+- **MTTR Report** page: manual vs assisted hours from `mttr_report()`.
+- Submitting a ticket opens its analysis result on a separate page; use **Analyze another ticket** to return to the form.
 
 > **TODO:** add screenshots or a GIF (ticket form → labels → evidence cards → feedback → MTTR page).
 
@@ -110,8 +113,8 @@ flowchart TD
 | `rank_bm25` | Keyword ranking catches exact tokens such as error codes and product names. |
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
 | SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
-| FastAPI + Uvicorn | HTTP API: analyze, feedback, audit record, MTTR. |
-| Streamlit + pandas | Analyst screen in pure Python: form, result view, feedback, MTTR page; tested with Streamlit's `AppTest`. |
+| FastAPI + Uvicorn | HTTP API for filter options, analysis, feedback, audit record and MTTR. |
+| React + Tailwind CSS + Vite | Responsive analyst screen with demo/live analysis, filters, evidence, feedback, and MTTR report. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
 
 ---
@@ -139,8 +142,8 @@ flowchart TD
 **Needs:** Python 3.11 or newer (tested on 3.13), and an OpenAI API key for anything that calls the model.
 
 ```powershell
-git clone https://github.com/Ankur377823/HCL_Hackathon.git
-cd HCL_Hackathon
+git clone https://github.com/deepak88-web/IT_ticket_analysis.git
+cd IT_ticket_analysis
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -157,6 +160,8 @@ OPENAI_API_KEY=
 
 ### Runs without a key (about 2 minutes)
 
+Start the backend in one terminal and the frontend in another. Demo mode works without an OpenAI key; live analysis requires `OPENAI_API_KEY` in `.env`.
+
 | Command | What you see |
 |---|---|
 | `python -m pytest -q` | 62 tests pass; LLM, embeddings and the screen run offline |
@@ -164,8 +169,8 @@ OPENAI_API_KEY=
 | `python -m src.masking` | A ticket before and after masking |
 | `python -m src.classifier` | Labels for a VPN ticket. With no key it falls back to the neighbours' vote and logs a warning |
 | `python -m src.store` | Saves a sample analysis, reads it back, prints the MTTR report |
-| `streamlit run ui/app.py` | The analyst screen in demo mode, plus the MTTR page |
 | `uvicorn src.api.main:app --reload` | API on http://127.0.0.1:8000, docs at `/docs` |
+| `cd frontend; npm install; npm run dev` | React analyst screen on http://localhost:5173 (start the API in another terminal) |
 
 ### Needs a key
 
@@ -186,12 +191,13 @@ OPENAI_API_KEY=
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/health` | Service status |
+| GET | `/filters` | Allowed values for the ticket search filters |
 | POST | `/analyze` | Labels, similar tickets, outcome and recommendation for one ticket |
 | POST | `/feedback` | Saves a verdict: `useful`, `incorrect` or `unresolved` |
 | GET | `/analysis/{id}` | The full audit record of one analysis |
 | GET | `/mttr` | The MTTR report |
 
-Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to try them. The screen calls the same Python functions directly.
+Run `uvicorn src.api.main:app --reload` and open http://127.0.0.1:8000/docs to try them. The React screen calls these endpoints through Vite's `/api` proxy.
 
 ---
 
@@ -315,7 +321,6 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 
 ## Future work
 
-- `POST /analyze` and `POST /feedback` endpoints.
 - Reduce look-alike answers: a stricter threshold, or lower the score of tickets that analysts marked incorrect before.
 - Better priority prediction (82%): priority depends on business impact that the text often doesn't state.
 - A local embedding model option, so no ticket text leaves the network.
@@ -347,11 +352,12 @@ HCL_Hackathon/
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
 │   ├── store.py               # SQLite audit, feedback, MTTR report
 │   └── api/main.py            # HTTP API: analyze, feedback, audit, MTTR
-├── ui/
-│   ├── app.py                 # Streamlit screen: live or demo analysis
-│   ├── components/            # form, result view, feedback, MTTR metrics
-│   ├── pages/2_MTTR_Report.py # MTTR page
-│   └── samples/               # sample answers for demo mode
+├── frontend/
+│   ├── src/App.jsx            # React ticket analysis and MTTR screens
+│   ├── src/api.js             # API calls to FastAPI
+│   ├── src/style.css          # Tailwind import and responsive styles
+│   └── public/samples/        # Demo answers for the four outcomes
+├── ui/                        # Previous Streamlit implementation
 ├── tests/                     # 62 offline tests (LLM and embeddings faked)
 ├── .env.example               # OPENAI_API_KEY=
 └── requirements.txt
