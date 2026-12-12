@@ -4,12 +4,10 @@
 
 An IT service-desk assistant. For a new ticket it predicts the labels (category, subcategory, priority, assignment group), finds similar past tickets, and suggests a fix, but only when resolved past tickets prove it. Every suggestion cites the ticket it came from with a word-for-word quote. When the evidence is weak or the ticket is vague, it asks a question or hands the ticket to a human instead of guessing. The analyst always decides.
 
-> Built by **Team 01 · Zero Hallucination** (AI Engineer track) for the HCL AI Hackathon. The ticket data is **synthetic**.
-
 ---
 
 ## Contents
-[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure) · [Team](#team)
+[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure)
 
 ---
 
@@ -88,7 +86,7 @@ flowchart TD
 
 ## Requirements coverage
 
-> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
+> The requirement IDs are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 | ID | Requirement (short) | Where it is implemented |
 |---|---|---|
@@ -112,7 +110,7 @@ flowchart TD
 | OpenAI `text-embedding-3-small` | Finds tickets with the same meaning in different words; vectors are cached locally. |
 | `rank_bm25` | Keyword ranking catches exact tokens such as error codes and product names. |
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
-| SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
+| SQLite (`sqlite3`) | No separate database service to configure; one file stores the audit log and feedback. |
 | FastAPI + Uvicorn | HTTP API for filter options, analysis, feedback, audit record and MTTR. |
 | React + Tailwind CSS + Vite | Responsive analyst screen with demo/live analysis, filters, evidence, feedback, and MTTR report. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
@@ -291,8 +289,8 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 | Quotes verified word for word against the cited ticket | Trusting the LLM's citations | Stops invented evidence. A path with no verified quote is dropped, and the outcome becomes `needs_human_review`. |
 | One rerank call for all 20 candidates | One call per candidate | 1 call instead of 20: lower cost and latency, and consistent scoring. |
 | Classifier falls back to the neighbours' vote if the LLM fails | Failing the request | The system still labels tickets with no key, no network or broken JSON. |
-| SQLite, JSON columns | A server database or ORM | No setup for a hackathon; one transaction per analysis keeps records whole. |
-| Plain functions and dicts, ≤ 30 lines each, every file runnable | Classes and frameworks | Easy to read, review and demo step by step (team rule). |
+| SQLite, JSON columns | A server database or ORM | No separate database server to configure; one transaction per analysis keeps records whole. |
+| Plain functions and dicts, every file runnable | Classes and frameworks | Easy to read, review and run each pipeline step independently. |
 
 ---
 
@@ -338,7 +336,7 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 ## Project structure
 
 ```text
-HCL_Hackathon/
+IT_ticket_analysis/
 ├── data/
 │   └── tickets_all.csv        # 1,000 synthetic tickets
 ├── docs/
