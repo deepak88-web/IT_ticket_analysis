@@ -2,13 +2,12 @@
 
 **One ticket in, an evidence-backed recommendation and an audit record out.**
 
-An IT service-desk assistant. For a new ticket it predicts the labels (category, subcategory, priority, assignment group), finds similar past tickets, and suggests a fix, but only when resolved past tickets prove it. Every suggestion cites the ticket it came from with a word-for-word quote. When the evidence is weak or the ticket is vague, it asks a question or hands the ticket to a human instead of guessing. The analyst always decides.
-
+An IT service-desk assistant. For a new ticket it predicts the labels (category, subcategory, priority, assignment group), finds similar past tickets, and suggests a fix, but only when resolved past tickets support it. Every suggestion cites the ticket it came from with a word-for-word quote. When the evidence is weak or the ticket is vague, it asks a question or hands the ticket to a human instead of guessing. The analyst always decides.
 
 ---
 
 ## Contents
-[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure) · 
+[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure)
 
 ---
 
@@ -20,7 +19,7 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 1. **Mask** emails, phone numbers and employee IDs before any model call.
 2. **Search** 900 past tickets with hybrid keyword + meaning search.
-3. **Classify** the ticket from its 5 nearest neighbours, using only allowed labels.
+3. **Classify** the ticket with an LLM guided by its 5 nearest neighbours, using only allowed labels.
 4. **Rerank** the top 20 with an LLM (score 0–10 plus a root-cause label) and keep the best 5.
 5. **Gate** with plain rules: answer, offer several paths, ask a question, or send to a human.
 6. **Recommend** steps that cite past tickets. Every quote is checked against the source ticket.
@@ -42,8 +41,6 @@ npm run dev
 - **Demo mode** (always available, no key needed): shows one of four sample answers (answered, multiple paths, needs clarification, needs human review).
 - **MTTR Report** page: manual vs assisted hours from `mttr_report()`.
 - Submitting a ticket opens its analysis result on a separate page; use **Analyze another ticket** to return to the form.
-
-> **TODO:** add screenshots or a GIF (ticket form → labels → evidence cards → feedback → MTTR page).
 
 The pipeline also runs from the command line (needs an OpenAI key):
 
@@ -87,7 +84,7 @@ flowchart TD
 
 ## Requirements coverage
 
-> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
+> The requirement IDs are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 | ID | Requirement (short) | Where it is implemented |
 |---|---|---|
@@ -106,8 +103,8 @@ flowchart TD
 
 | Choice | Why |
 |---|---|
-| Python 3.11+ | One language for data, ML and UI; `datetime.fromisoformat` reads both CSV and ISO-UTC timestamps. |
-| OpenAI `gpt-4o-mini` (JSON mode, temperature 0) | Cheap, fast, and returns valid JSON; temperature 0 gives the same labels for the same ticket. The model name is one constant in `src/llm.py`. |
+| Python 3.11+ | One language for the data, retrieval, LLM and API code; `datetime.fromisoformat` reads both CSV and ISO-UTC timestamps. |
+| OpenAI `gpt-4o-mini` (JSON mode, temperature 0) | Cheap, fast, and returns valid JSON; temperature 0 makes labels more consistent between runs. The model name is one constant in `src/llm.py`. |
 | OpenAI `text-embedding-3-small` | Finds tickets with the same meaning in different words; vectors are cached locally. |
 | `rank_bm25` | Keyword ranking catches exact tokens such as error codes and product names. |
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
@@ -225,7 +222,7 @@ No OpenAI key is stored in Render. Users enter their own key for live analyses; 
 | Question | Result |
 |---|---|
 | Is a true duplicate in the top 5 search results? | 96.2% of 900 tickets (Recall@20 99.7%, MRR 0.871) |
-| Is the top result a true duplicate after reranking? | 58 / 60 (97%), up from 80% with search alone |
+| Is the top result a true duplicate after reranking? | 58 / 60 (97%). Search alone scored 80.2%, but on all 900 tickets, so this is not a same-sample comparison |
 | Are the labels right? | Category 98% · subcategory 95% · assignment group 92% · priority 82% |
 | When it recommends a fix, does it cite a true duplicate? | 56 / 57 (98%) |
 | Does every recommendation carry verified evidence? | Yes. Quotes that are not word for word in the cited ticket are dropped |
@@ -241,7 +238,7 @@ No OpenAI key is stored in Render. Users enter their own key for live analyses; 
 | Embeddings | 83.7% | 97.9% | 99.8% | 0.896 |
 | **Hybrid, embeddings 2:1 (used)** | 80.2% | 96.2% | 99.7% | 0.871 |
 
-**Privacy:** `tests/test_privacy.py` records every text sent to OpenAI by search, rerank and recommend, and fails if an email, phone number or employee ID gets through. I checked that it fails when masking is removed.
+**Privacy:** `tests/test_privacy.py` records every text sent to OpenAI by search, rerank and recommend, and fails if an email, phone number or employee ID gets through.
 
 **MTTR baseline** (`mttr_report()`, 850 resolved tickets): **37.8 h** overall · P1 2.6 h · P2 7.9 h · P3 35.6 h · P4 85.8 h. The data has no separate diagnosis time, so the saving can't be measured on it. In use, the system records created, recommended and decided times per ticket.
 
@@ -286,25 +283,25 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 
 | Decision | Instead of | Because |
 |---|---|---|
-| Hybrid search, embeddings weighted 2:1 | Embeddings only | Embeddings alone score slightly higher on Recall@5 (97.9% vs 96.2%), but keywords catch exact error codes and product names, and at 20 results (what the reranker reads) the two are equal. The 2:1 weight was tuned on the same data, so it should be re-checked on real tickets. |
+| Hybrid search, embeddings weighted 2:1 | Embeddings only | Embeddings alone score slightly higher on Recall@5 (97.9% vs 96.2%), but keywords catch exact error codes and product names, and at 20 results (what the reranker reads) the two are nearly equal (99.8% vs 99.7%). The 2:1 weight was tuned on the same data, so it should be re-checked on real tickets. |
 | Rules-based evidence gate | LLM deciding whether to answer | Every refusal can be explained ("no match scored 7+"). The threshold of 7 was chosen from measured scores. |
 | Confidence = share of the 5 neighbours that agree | Asking the LLM how sure it is | Self-reported LLM confidence is not calibrated; neighbour agreement is evidence you can check. |
 | Invented labels replaced by the neighbours' most common label | Trusting the LLM's labels | The LLM can hallucinate labels; the subcategory must also belong to the chosen category. |
-| Quotes verified word for word against the cited ticket | Trusting the LLM's citations | Stops invented evidence. A path with no verified quote is dropped, and the outcome becomes `needs_human_review`. |
-| One rerank call for all 20 candidates | One call per candidate | 1 call instead of 20: lower cost and latency, and consistent scoring. |
-| Classifier falls back to the neighbours' vote if the LLM fails | Failing the request | The system still labels tickets with no key, no network or broken JSON. |
-| SQLite, JSON columns | A server database or ORM | No setup for a hackathon; one transaction per analysis keeps records whole. |
-| Plain functions and dicts, ≤ 30 lines each, every file runnable | Classes and frameworks | Easy to read, review and demo step by step (team rule). |
+| Quotes verified word for word against the cited ticket | Trusting the LLM's citations | Stops invented quotes and ticket IDs. It does not prove that every suggested step is correct. A path with no verified quote is dropped, and the outcome becomes `needs_human_review`. |
+| One rerank call for all 20 candidates | One call per candidate | 1 call instead of 20: lower cost and latency, and all candidates are scored side by side. |
+| Classifier falls back to the neighbours' vote if the LLM fails | Failing the request | Labelling still works if the classification call fails. The rest of the pipeline still needs the OpenAI API. |
+| SQLite, JSON columns | A server database or ORM | No server to set up, which suits a project of this size; one transaction per analysis keeps records whole. |
+| Plain functions and dicts, ≤ 30 lines each, every file runnable | Classes and frameworks | Easy to read, review and demo step by step. |
 
 ---
 
 ## Security and responsible AI
 
-- **Masking before every model call:** query, indexed tickets, rerank and recommend prompts. Tested in `tests/test_privacy.py`.
+- **Masking before model calls:** emails, phone numbers and employee IDs are masked in the new ticket and in past-ticket descriptions. Search, rerank and recommend are tested in `tests/test_privacy.py`. Names are not masked; see limitations for the other gaps.
 - **Restricted tickets** (`is_restricted`) are removed before indexing, so they never reach search, prompts or the screen.
 - **The answer key is hidden:** `issue_group` is stripped from search results and used only by the evaluation.
 - **Only resolved tickets** can back a recommendation, and every quote is verified.
-- **It says no when it should:** vague tickets get a clarifying question, and weak evidence gets a human hand-off with no recommendation.
+- **It can decline to answer:** vague tickets get a clarifying question, and tickets with no strong match return `needs_human_review` with no recommendation. This is a status on the result; it does not notify or assign anyone. Look-alike tickets can still get through (see limitations).
 - **The analyst decides:** the assistant never changes a ticket. Feedback (useful / incorrect / unresolved) is stored per match and per recommendation.
 - **Auditable:** each analysis stores input, labels, candidates with ranks and scores, cited evidence, outcome, recommendation and timings.
 - **Secrets:** live analysis sends the user's API key in a request header; the app does not save it. Python CLI commands can read `OPENAI_API_KEY` from the git-ignored `.env`. The vector cache and SQLite database are git-ignored.
@@ -325,7 +322,9 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
 - **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a `RuntimeError` explaining that `OPENAI_API_KEY` is missing. `llm.py` gives the same friendly message.
 - The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
-- Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
+- The rerank and recommend prompts mask past tickets' descriptions but not their `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
+- **No login or access control:** anyone who can reach the API can read `/analysis/{id}`.
+- **Feedback is stored but not used yet:** it does not change later search results or recommendations.
 
 ---
 
@@ -340,7 +339,7 @@ Four real runs, one for each outcome, with input, labels, similar tickets, recom
 ## Project structure
 
 ```text
-HCL_Hackathon/
+IT_ticket_analysis/
 ├── data/
 │   └── tickets_all.csv        # 1,000 synthetic tickets
 ├── docs/
@@ -360,6 +359,7 @@ HCL_Hackathon/
 │   ├── gate.py                # evidence gate: 4 outcomes, no LLM
 │   ├── recommender.py         # cited steps, quotes verified
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
+│   ├── request_context.py     # holds the caller's API key for one request
 │   ├── store.py               # SQLite audit, feedback, MTTR report
 │   └── api/main.py            # HTTP API: filters, analyze, feedback, audit, MTTR
 ├── frontend/
@@ -370,11 +370,8 @@ HCL_Hackathon/
 ├── ui/                        # Previous Streamlit implementation
 ├── tests/                     # 62 offline tests (LLM and embeddings faked)
 ├── .env.example               # OPENAI_API_KEY=
+├── render.yaml                # Render deployment: API and React site
 └── requirements.txt
 ```
 
-Each `src/` file runs by itself with `python -m src.<name>`.
-
----
-
-
+Most `src/` files run on their own with `python -m src.<name>`.
